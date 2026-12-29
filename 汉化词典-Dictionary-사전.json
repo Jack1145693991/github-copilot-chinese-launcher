@@ -1,7 +1,7 @@
 {
   "_说明": "中文：exact 是「英文原文 → 中文译文」的整句/整词对照，只做精确替换，不会误改聊天内容。补词条时加一行 \"英文\": \"中文\"，保存后重新双击启动器。rules 是动态文案正则，$1 表示匹配到的片段。",
   "_Comment": "English: 'exact' maps a full English string to its Chinese translation; only exact matches are replaced, so chat content is never touched. To add a term, append \"English\": \"中文\" and restart the launcher. 'rules' holds regex rules for dynamic text, where $1 is the captured part.",
-  "_설명": "한국어: 'exact' 는 영어 원문 전체와 중국어 번역을 1:1 로 연결합니다. 정확히 일치할 때만 바꾸므로 대화 내용은 건드리지 않습니다. 항목을 추가하려면 \"English\": \"中文\" 한 줄을 넣고 실행기를 다시 여세요. 'rules' 는 동적 문구용 정규식이며 $1 은 캡쳐된 부분입니다.",
+  "_설명": "한국어: 'exact' 는 영어 원문 전체와 중국어 번역을 1:1 로 연결합니다. 정확히 일치할 때만 바꾸므로 대화 내용은 건드리지 않습니다. 항목을 추가하려면 \"English\": \"中文\" 한 줄을 넣고 실행기를 다시 여세요. 'rules' 는 동적 문구용 정규식이며 $1 은 캡처된 부분입니다.",
   "exact": {
     "Sidebar": "侧边栏",
     "Quick links": "快捷入口",

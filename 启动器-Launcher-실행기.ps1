@@ -376,7 +376,7 @@ try {
 
 # 中文：界面已经中文后再检查更新，不会拖慢启动；更新下个版本生效。
 # English: Check for updates only after the UI is ready, so startup stays fast.
-# 한국어: UI 가 준비된 뒤에 업데이트를 확인해 시작이 느려지지 않습니다.1
+# 한국어: UI 가 준비된 뒤에 업데이트를 확인해 시작이 느려지지 않습니다.
 Invoke-SelfUpdate
 
 Start-Watch -port $port -dictScript (Get-DictScript) -appPid $appPid
