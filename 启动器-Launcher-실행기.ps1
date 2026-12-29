@@ -11,7 +11,7 @@ param(
 #  中文：本脚本以「可汉化」方式启动 GitHub Copilot，并向界面注入中文词典。
 #  English: This script launches GitHub Copilot with a local debugging port and
 #           injects a Chinese dictionary into its UI. No official file is modified.
-#  한국어: 이 스크립트는 GitHub Copilot 을 띁깅 포트와 함ꔍ 실행하고 UI 에
+#  한국어: 이 스크립트는 GitHub Copilot 을 디버깅 포트와 함께 실행하고 UI 에
 #          중국어 사전을 주입합니다. 공식 파일은 수정하지 않습니다.
 #
 #  中文：文件编码必须为 UTF-8 with BOM，否则 Windows PowerShell 5.1 会把中文读成乱码。
@@ -227,7 +227,7 @@ function Invoke-SelfUpdate {
 # ---- 常驻守护 / Watchdog / 상주 감시 ----------------------------------------
 # 中文：每 3 秒检查一次页面是否还带中文层，应用退出即结束自身。
 # English: Every 3s verify the Chinese layer is alive; exit when the app exits.
-# 한국어: 3 초마다 중국어 레이어를 확인하고, 앱이 종료되면 함께 종료합니다.
+# 한국어: 3 초마다 중국어 레이어를 확인하고, 앱이 종료되면 함ꔍ 종료합니다.
 function Start-Watch([int]$port, [string]$dictScript, [int]$appPid) {
     while ($true) {
         Start-Sleep -Seconds 3
@@ -331,7 +331,7 @@ $port = $DebugPort
 while (-not (Test-PortFree $port)) { $port++ }
 
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
-Write-Log "启动应用，뮤깅 포트 $port"
+Write-Log "启动应用，调试端口 $port"
 $proc = Start-Process -FilePath $appPath -PassThru
 $appPid = $proc.Id
 
