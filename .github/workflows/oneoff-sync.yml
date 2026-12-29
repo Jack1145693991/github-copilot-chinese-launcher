@@ -1,0 +1,72 @@
+# 中文：一次性同步脚本，用完自动删除（不进仓库历史）。
+# English: One-off sync job; it deletes itself after running.
+name: oneoff sync
+
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Replace files and drop Korean names
+        shell: pwsh
+        run: |
+          $map = [ordered]@{
+            '启动器-Launcher.ps1'            = 'https://aka.doubaocdn.com/s/jvER8EUaj7'
+            '汉化引擎-Engine.js'            = 'https://aka.doubaocdn.com/s/AFVyXmXsDy'
+            '汉化词典-Dictionary.json'      = 'https://aka.doubaocdn.com/s/OBmYcF01Mf'
+            '启动器源码-LauncherSource.cs'  = 'https://aka.doubaocdn.com/s/DVzLkmL3XJ'
+            '创建快捷方式-Shortcut.ps1'     = 'https://aka.doubaocdn.com/s/HmeDlYjMC6'
+            '创建快捷方式-Shortcut.bat'     = 'https://aka.doubaocdn.com/s/NLDLzuQmHQ'
+            '双击启动-Run.bat'              = 'https://aka.doubaocdn.com/s/4A0l5uP504'
+            '使用说明-README.txt'           = 'https://aka.doubaocdn.com/s/52P7nkVNwi'
+            '版本-Version.txt'              = 'https://aka.doubaocdn.com/s/U24suX22ry'
+            'README.md'                     = 'https://aka.doubaocdn.com/s/MxfOGi152b'
+            '.gitignore'                    = 'https://aka.doubaocdn.com/s/2Yiwb9HRug'
+            '.github/workflows/build-release.yml' = 'https://aka.doubaocdn.com/s/2MbPwA7M9B'
+          }
+          foreach ($k in $map.Keys) {
+            $dest = Join-Path $PWD $k
+            New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+            Invoke-WebRequest -Uri $map[$k] -OutFile $dest -TimeoutSec 120
+            Write-Output ('{0}  {1} bytes' -f $k, (Get-Item -LiteralPath $dest).Length)
+          }
+
+          $old = @(
+            '版本-Version-버전.txt',
+            '创建快捷方式-Shortcut-바로가기.bat',
+            '创建快捷方式-Shortcut-바로가기.ps1',
+            '汉化词典-Dictionary-사전.json',
+            '汉化引擎-Engine-엔진.js',
+            '启动器-Launcher-실행기.ps1',
+            '启动器源码-LauncherSource-실행기소스.cs',
+            '使用说明-README-사용설명.txt',
+            '双击启动-Run-실행.bat'
+          )
+          foreach ($f in $old) { if (Test-Path -LiteralPath $f) { git rm --quiet -- $f } }
+
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD '启动器-Launcher.ps1'), [ref]$null, [ref]$errs)
+          if ($errs -and $errs.Count) { throw 'launcher ps1 has syntax errors' }
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD '创建快捷方式-Shortcut.ps1'), [ref]$null, [ref]$errs)
+          if ($errs -and $errs.Count) { throw 'shortcut ps1 has syntax errors' }
+          Get-Content -LiteralPath '汉化词典-Dictionary.json' -Raw -Encoding UTF8 | ConvertFrom-Json | Out-Null
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git rm --quiet -- .github/workflows/oneoff-sync.yml
+          $left = @(git ls-files) | Where-Object { $_ -match '[\uAC00-\uD7A3]' }
+          if ($left.Count -gt 0) { throw ('still contains korean names: ' + ($left -join ', ')) }
+          git commit -m '同步新结构：去掉韩文，改为对话框开关 / sync: dialog toggle, no Korean names'
+          git push
