@@ -1,0 +1,45 @@
+# =============================================================================
+#  中文：一次性修正工作流，只改两处错字，提交后自动删除自己。
+#  English: One-off patch workflow; it fixes two typos and deletes itself.
+#  한국어: 일회성 수정 워크플로로, 두 곳의 오타를 고치고 스스로 삭제합니다.
+# =============================================================================
+name: 一次性修正 / one-off fix / 일회 수정
+
+on:
+  push:
+    paths:
+      - '.github/workflows/oneoff-fix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch two typos / 修正两处错字 / 오타 두 곳 수정
+        shell: pwsh
+        run: |
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          $p1 = '启动器-Launcher-실행기.ps1'
+          $t1 = [IO.File]::ReadAllText($p1, [Text.Encoding]::UTF8)
+          $t1 = $t1.Replace('느려지지 않습니다.1', '느려지지 않습니다.')
+          [IO.File]::WriteAllText($p1, $t1, $utf8)
+          $p2 = '汉化词典-Dictionary-사전.json'
+          $t2 = [IO.File]::ReadAllText($p2, [Text.Encoding]::UTF8)
+          $t2 = $t2.Replace('캡쳐된', '캡처된')
+          [IO.File]::WriteAllText($p2, $t2, $utf8)
+          Select-String -Path $p1 -Pattern '느려지지' | Select-Object -First 1
+
+      - name: Commit and remove this workflow / 提交并删除本工作流 / 커밋 후 워크플로 삭제
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm --quiet .github/workflows/oneoff-fix.yml
+          git add -A
+          git commit -m '修正最后两处错字（并移除一次性工作流）/ fix last two typos and drop the one-off workflow / 마지막 오타 수정 및 일회 워크플로 제거'
+          git push
