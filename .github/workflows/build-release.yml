@@ -1,0 +1,81 @@
+# =============================================================================
+#  中文：每次推送到 main，自动编译启动器 exe 并发布到 Releases（含 exe 与 zip）。
+#        客户端启动器读取 Releases/latest 完成自动更新，所以这里发布即生效。
+#  English: On every push to main, build the launcher exe and publish a release
+#           (exe + zip). The launcher reads Releases/latest, so publishing is enough.
+#  한국어: main 에 푸시할 때마다 exe 를 빌드해 Release 로 게시합니다(exe + zip).
+#          실행기가 Releases/latest 를 읽으므로 게시만 하면 자동 업데이트됩니다.
+# =============================================================================
+name: 构建发布 / Build and Release / 빌드 및 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      # 中文：拉取仓库代码 / checkout / 코드 체크아웃
+      - name: Checkout / 拉取代码 / 체크아웃
+        uses: actions/checkout@v4
+
+      # 中文：用系统自带 csc.exe 编译，不安装任何 SDK。
+      # English: Compile with the built-in csc.exe, no SDK install needed.
+      # 한국어: 기본 csc.exe 로 컴파일합니다. SDK 설치가 필요 없습니다.
+      - name: Build exe / 编译 exe / exe 빌드
+        shell: pwsh
+        run: |
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (-not (Test-Path -LiteralPath $csc)) { throw "csc.exe not found: $csc" }
+          & $csc /nologo /target:winexe /optimize /platform:anycpu /codepage:65001 `
+            /out:"启动器-Launcher-실행기.exe" /r:System.Windows.Forms.dll `
+            "启动器源码-LauncherSource-실행기소스.cs"
+          if ($LASTEXITCODE -ne 0) { throw "compile failed: $LASTEXITCODE" }
+          Get-ChildItem -Filter '*.exe' | Select-Object Name, Length
+
+      # 中文：把运行所需文件打成一个 zip，方便用户整包下载。
+      # English: Zip everything users need, so one download is enough.
+      # 한국어: 필요한 파일을 zip 하나로 묶어 한 번에 받을 수 있게 합니다.
+      - name: Pack zip / 打包 zip / zip 묶기
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'pack'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $files = @(
+            '启动器-Launcher-실행기.exe',
+            '启动器-Launcher-실행기.ps1',
+            '汉化引擎-Engine-엔진.js',
+            '汉化词典-Dictionary-사전.json',
+            '双击启动-Run-실행.bat',
+            '创建快捷方式-Shortcut-바로가기.bat',
+            '创建快捷方式-Shortcut-바로가기.ps1',
+            '使用说明-README-사용설명.txt',
+            '版本-Version-버전.txt',
+            'README.md',
+            'LICENSE'
+          )
+          foreach ($f in $files) {
+            if (Test-Path -LiteralPath $f) { Copy-Item -LiteralPath $f -Destination $stage -Force }
+          }
+          $zip = Join-Path $env:GITHUB_WORKSPACE 'GitHubCopilot中文版-portable.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          if (-not (Test-Path -LiteralPath $zip)) { throw 'zip failed' }
+          Get-Item -LiteralPath $zip | Select-Object Name, Length
+
+      # 中文：用运行编号做版本号，保证只增不减（1.0.1 → 1.0.2 …）。
+      # English: Version comes from the run number, so it only grows.
+      # 한국어: 실행 번호를 버전으로 사용해 항상 증가합니다.
+      - name: Release / 发布 / 릴리스
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v1.0.${{ github.run_number }}"
+          $notes = "中文：自动构建 $tag。`nEnglish: Automated build $tag.`n한국어: 자동 빌드 $tag."
+          gh release create $tag --title "GitHub Copilot 中文版 $tag" --notes $notes `
+            "启动器-Launcher-실행기.exe" "GitHubCopilot中文版-portable.zip"
