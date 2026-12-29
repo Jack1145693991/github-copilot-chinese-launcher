@@ -40,7 +40,7 @@
     return String(s).replace(/^\s+|\s+$/g, '');
   }
 
-  // 中文：翻译单段文字；翻不出就返回 null，保持原文，绕不猜测。
+  // 中文：翻译单段文字；翻不出就返回 null，保持原文，绝不猜测。
   // English: Translate one string; return null when unknown so the original text is kept.
   // 한국어: 한 문자열을 번역합니다. 모르면 null 을 돌려 원문을 유지합니다.
   function translate(src) {
