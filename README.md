@@ -12,9 +12,12 @@
 
 ## 一、怎么用 / How to use / 사용 방법
 
-1. 打开 [Releases](../../releases)，下载最新的 **`启动器-Launcher-실행기.exe`**。
-   Open [Releases](../../releases) and download the newest **`启动器-Launcher-실행기.exe`**.
-   [Releases](../../releases) 에서 최신 **`启动器-Launcher-실행기.exe`** 를 받습니다.
+1. 打开 [Releases](../../releases)，下载最新的 **`GitHubCopilot-Chinese-Launcher.exe`**（或整包的 `...-portable.zip`）。
+   GitHub 对下载文件名只保留英文，所以资产名是英文；**压缩包里的文件名才是三语组合**。
+   Open [Releases](../../releases) and download the newest **`GitHubCopilot-Chinese-Launcher.exe`** (or the `...-portable.zip`).
+   GitHub keeps ASCII-only asset names, so downloads are English; **inside the zip the names are trilingual**.
+   [Releases](../../releases) 에서 최신 **`GitHubCopilot-Chinese-Launcher.exe`** (또는 전체 `...-portable.zip`) 를 받습니다.
+   GitHub 은 다운로드 파일명을 영문으로만 유지하므로 자산명은 영문이고, **zip 내부 파일명이 3개 언어 조합**입니다.
 2. 把 exe 和同目录的 `.ps1` / `.js` / `.json` 放在**同一个文件夹**（zip 已排好）。
    Keep the exe together with the `.ps1` / `.js` / `.json` files in **one folder**.
    exe 와 `.ps1` / `.js` / `.json` 을 **같은 폴더**에 둡니다.
