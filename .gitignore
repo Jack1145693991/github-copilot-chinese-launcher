@@ -1,0 +1,8 @@
+# 中文：运行产生的日志与临时文件，不上传仓库。
+# English: Runtime logs and temp files stay out of the repository.
+# 한국어: 실행 중 생기는 로그와 임시 파일은 저장소에 올리지 않습니다.
+运行日志-Log-로그.txt
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
