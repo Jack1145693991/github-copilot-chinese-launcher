@@ -1,10 +1,14 @@
 # =============================================================================
-#  中文：每次推送到 main，自动编译启动器 exe 并发布到 Releases（含 exe 与 zip）。
-#        客户端启动器读取 Releases/latest 完成自动更新，所以这里发布即生效。
-#  English: On every push to main, build the launcher exe and publish a release
+#  中文：每次推送到 main，自动校验、编译 exe，并发布到 Releases（exe + zip）。
+#        客户端启动器读取 Releases/latest 完成自动更新，所以发布即生效。
+#  English: On every push to main: validate, build the exe and publish a release
 #           (exe + zip). The launcher reads Releases/latest, so publishing is enough.
-#  한국어: main 에 푸시할 때마다 exe 를 빌드해 Release 로 게시합니다(exe + zip).
+#  한국어: main 에 푸시할 때마다 검증·빌드 후 Release 로 게시합니다(exe + zip).
 #          실행기가 Releases/latest 를 읽으므로 게시만 하면 자동 업데이트됩니다.
+#
+#  中文：资产名用 REST API 上传，能完整保留中文/韩文文件名（gh CLI 在 Windows 会丢字符）。
+#  English: Assets are uploaded through the REST API so CJK names survive (gh CLI drops them).
+#  한국어: 자산은 REST API 로 업로드해 한글/중국어 파일명을 그대로 유지합니다.
 # =============================================================================
 name: 构建发布 / Build and Release / 빌드 및 배포
 
@@ -23,6 +27,26 @@ jobs:
       # 中文：拉取仓库代码 / checkout / 코드 체크아웃
       - name: Checkout / 拉取代码 / 체크아웃
         uses: actions/checkout@v4
+
+      # 中文：发版前先校验脚本、词典与引擎，避免把坏文件发出去。
+      # English: Validate the script, dictionary and engine before publishing.
+      # 한국어: 게시 전에 스크립트·사전·엔진을 검증합니다.
+      - name: Validate / 校验 / 검증
+        shell: pwsh
+        run: |
+          $errors = 0
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD '启动器-Launcher-실행기.ps1'), [ref]$null, [ref]$errs)
+          if ($errs -and $errs.Count) { $errs | ForEach-Object { Write-Error $_.Message }; $errors++ }
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD '创建快捷方式-Shortcut-바로가기.ps1'), [ref]$null, [ref]$errs)
+          if ($errs -and $errs.Count) { $errs | ForEach-Object { Write-Error $_.Message }; $errors++ }
+          try { Get-Content -LiteralPath '汉化词典-Dictionary-사전.json' -Raw -Encoding UTF8 | ConvertFrom-Json | Out-Null }
+          catch { Write-Error "dictionary json invalid: $_"; $errors++ }
+          node --check '汉化引擎-Engine-엔진.js'
+          if ($LASTEXITCODE -ne 0) { $errors++ }
+          if ($errors -gt 0) { throw "validation failed: $errors problem(s)" }
+          Write-Output 'validation passed / 校验通过 / 검증 통과'
 
       # 中文：用系统自带 csc.exe 编译，不安装任何 SDK。
       # English: Compile with the built-in csc.exe, no SDK install needed.
@@ -76,6 +100,48 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "v1.0.${{ github.run_number }}"
-          $notes = "中文：自动构建 $tag。`nEnglish: Automated build $tag.`n한국어: 자동 빌드 $tag."
-          gh release create $tag --title "GitHub Copilot 中文版 $tag" --notes $notes `
-            "启动器-Launcher-실행기.exe" "GitHubCopilot中文版-portable.zip"
+          $repo = "${{ github.repository }}"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept        = 'application/vnd.github+json'
+            'User-Agent'  = 'copilot-zh-ci'
+          }
+          $payload = @{
+            tag_name = $tag
+            name     = "GitHub Copilot 中文版 $tag"
+            body     = "中文：自动构建 $tag。`nEnglish: Automated build $tag.`n한국어: 자동 빌드 $tag."
+          } | ConvertTo-Json -Compress
+          $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
+          $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" `
+            -Headers $headers -Body $bytes -ContentType 'application/json; charset=utf-8'
+          foreach ($f in @('启动器-Launcher-실행기.exe', 'GitHubCopilot中文版-portable.zip')) {
+            $name = [uri]::EscapeDataString((Split-Path -LiteralPath $f -Leaf))
+            Invoke-RestMethod -Method Post `
+              -Uri "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name=$name" `
+              -Headers $headers -InFile $f -ContentType 'application/octet-stream' | Out-Null
+            Write-Output "uploaded: $f"
+          }
+
+      # 中文：只保留最近 5 个版本，旧版本自动删除，Releases 页保持干净。
+      # English: Keep only the newest 5 releases so the page stays tidy.
+      # 한국어: 최신 5개만 남기고 오래된 릴리스는 자동 삭제합니다.
+      - name: Cleanup old releases / 清理旧版本 / 오래된 릴리스 정리
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $repo = "${{ github.repository }}"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept        = 'application/vnd.github+json'
+            'User-Agent'  = 'copilot-zh-ci'
+          }
+          $all = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=100" -Headers $headers
+          $sorted = @($all | Sort-Object { [int]($_.tag_name -replace '^v1\.0\.', '') } -Descending)
+          if ($sorted.Count -le 5) { Write-Output 'nothing to clean / 无需清理 / 정리할 것 없음'; exit 0 }
+          foreach ($old in ($sorted | Select-Object -Skip 5)) {
+            try {
+              Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$repo/releases/$($old.id)" -Headers $headers | Out-Null
+              Write-Output "deleted: $($old.tag_name)"
+            } catch { Write-Output "skip $($old.tag_name): $($_.Exception.Message)" }
+          }
