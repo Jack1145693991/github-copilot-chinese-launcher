@@ -227,7 +227,7 @@ function Invoke-SelfUpdate {
 # ---- 常驻守护 / Watchdog / 상주 감시 ----------------------------------------
 # 中文：每 3 秒检查一次页面是否还带中文层，应用退出即结束自身。
 # English: Every 3s verify the Chinese layer is alive; exit when the app exits.
-# 한국어: 3 초마다 중국어 레이어를 확인하고, 앱이 종료되면 함ꔍ 종료합니다.
+# 한국어: 3 초마다 중국어 레이어를 확인하고, 앱이 종료되면 함께 종료합니다.
 function Start-Watch([int]$port, [string]$dictScript, [int]$appPid) {
     while ($true) {
         Start-Sleep -Seconds 3
@@ -376,7 +376,7 @@ try {
 
 # 中文：界面已经中文后再检查更新，不会拖慢启动；更新下个版本生效。
 # English: Check for updates only after the UI is ready, so startup stays fast.
-# 한국어: UI 가 준비된 뒤에 업데이트를 확인해 시작이 느려지지 않습니다.
+# 한국어: UI 가 준비된 뒤에 업데이트를 확인해 시작이 느려지지 않습니다.1
 Invoke-SelfUpdate
 
 Start-Watch -port $port -dictScript (Get-DictScript) -appPid $appPid
