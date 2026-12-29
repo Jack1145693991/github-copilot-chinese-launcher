@@ -6,9 +6,9 @@
 #  한국어: main 에 푸시할 때마다 검증·빌드 후 Release 로 게시합니다(exe + zip).
 #          실행기가 Releases/latest 를 읽으므로 게시만 하면 자동 업데이트됩니다.
 #
-#  中文：资产名用 REST API 上传，能完整保留中文/韩文文件名（gh CLI 在 Windows 会丢字符）。
-#  English: Assets are uploaded through the REST API so CJK names survive (gh CLI drops them).
-#  한국어: 자산은 REST API 로 업로드해 한글/중국어 파일명을 그대로 유지합니다.
+#  中文：资产先用英文名上传（最稳），再用 API 改回中文/韩文名，失败也不影响发版。
+#  English: Assets upload with ASCII names first (reliable), then get renamed via the API.
+#  한국어: 자산은 영문 이름으로 먼저 업로드하고, 이후 API 로 한글/중국어 이름으로 변경합니다.
 # =============================================================================
 name: 构建发布 / Build and Release / 빌드 및 배포
 
@@ -92,8 +92,10 @@ jobs:
           Get-Item -LiteralPath $zip | Select-Object Name, Length
 
       # 中文：用运行编号做版本号，保证只增不减（1.0.1 → 1.0.2 …）。
-      # English: Version comes from the run number, so it only grows.
-      # 한국어: 실행 번호를 버전으로 사용해 항상 증가합니다.
+      #        先用 gh 以英文名上传（最稳），再用 API 把名字改回三语（失败不影响发版）。
+      # English: Tag comes from the run number. Files are uploaded with ASCII names by gh
+      #          (reliable), then renamed to trilingual names via the API (best effort).
+      # 한국어: 실행 번호로 태그를 만들고, gh 로 영문 이름 업로드 후 API 로 3개 언어 이름으로 변경(실패해도 무방).
       - name: Release / 发布 / 릴리스
         shell: pwsh
         env:
@@ -101,25 +103,34 @@ jobs:
         run: |
           $tag = "v1.0.${{ github.run_number }}"
           $repo = "${{ github.repository }}"
+          Copy-Item -LiteralPath '启动器-Launcher-실행기.exe' -Destination 'GitHubCopilot-Chinese-Launcher.exe' -Force
+          Copy-Item -LiteralPath 'GitHubCopilot中文版-portable.zip' -Destination 'GitHubCopilot-Chinese-Launcher-portable.zip' -Force
+          gh release create $tag --title "GitHub Copilot 中文版 $tag" --latest `
+            --notes "中文: 自动构建 $tag`nEnglish: Automated build $tag`n한국어: 자동 빌드 $tag" `
+            'GitHubCopilot-Chinese-Launcher.exe' 'GitHubCopilot-Chinese-Launcher-portable.zip'
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed: $LASTEXITCODE" }
+
           $headers = @{
             Authorization = "Bearer $env:GH_TOKEN"
             Accept        = 'application/vnd.github+json'
             'User-Agent'  = 'copilot-zh-ci'
           }
-          $payload = @{
-            tag_name = $tag
-            name     = "GitHub Copilot 中文版 $tag"
-            body     = "中文：自动构建 $tag。`nEnglish: Automated build $tag.`n한국어: 자동 빌드 $tag."
-          } | ConvertTo-Json -Compress
-          $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
-          $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" `
-            -Headers $headers -Body $bytes -ContentType 'application/json; charset=utf-8'
-          foreach ($f in @('启动器-Launcher-실행기.exe', 'GitHubCopilot中文版-portable.zip')) {
-            $name = [uri]::EscapeDataString((Split-Path -LiteralPath $f -Leaf))
-            Invoke-RestMethod -Method Post `
-              -Uri "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name=$name" `
-              -Headers $headers -InFile $f -ContentType 'application/octet-stream' | Out-Null
-            Write-Output "uploaded: $f"
+          $trilingual = @{
+            'GitHubCopilot-Chinese-Launcher.exe'           = '启动器-Launcher-실행기.exe'
+            'GitHubCopilot-Chinese-Launcher-portable.zip'  = 'GitHubCopilot中文版-portable.zip'
+          }
+          try {
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $headers
+            foreach ($a in $rel.assets) {
+              if (-not $trilingual.ContainsKey($a.name)) { continue }
+              $body = @{ name = $trilingual[$a.name] } | ConvertTo-Json -Compress
+              Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$repo/releases/assets/$($a.id)" `
+                -Headers $headers -Body ([Text.Encoding]::UTF8.GetBytes($body)) `
+                -ContentType 'application/json; charset=utf-8' | Out-Null
+              Write-Output "renamed: $($a.name) -> $($trilingual[$a.name])"
+            }
+          } catch {
+            Write-Output "rename skipped / 改名跳过 / 이름 변경 생략: $($_.Exception.Message)"
           }
 
       # 中文：只保留最近 5 个版本，旧版本自动删除，Releases 页保持干净。
@@ -130,18 +141,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $repo = "${{ github.repository }}"
-          $headers = @{
-            Authorization = "Bearer $env:GH_TOKEN"
-            Accept        = 'application/vnd.github+json'
-            'User-Agent'  = 'copilot-zh-ci'
-          }
-          $all = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=100" -Headers $headers
-          $sorted = @($all | Sort-Object { [int]($_.tag_name -replace '^v1\.0\.', '') } -Descending)
+          $list = gh release list --limit 100 --json tagName | ConvertFrom-Json
+          $sorted = @($list | Sort-Object { [int]($_.tagName -replace '^v1\.0\.', '') } -Descending)
           if ($sorted.Count -le 5) { Write-Output 'nothing to clean / 无需清理 / 정리할 것 없음'; exit 0 }
           foreach ($old in ($sorted | Select-Object -Skip 5)) {
-            try {
-              Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$repo/releases/$($old.id)" -Headers $headers | Out-Null
-              Write-Output "deleted: $($old.tag_name)"
-            } catch { Write-Output "skip $($old.tag_name): $($_.Exception.Message)" }
+            gh release delete $old.tagName --yes --cleanup-tag
+            Write-Output "deleted: $($old.tagName)"
           }
